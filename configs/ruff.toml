@@ -1,0 +1,46 @@
+# Ruff Configuration for Autonomous Web Agent
+
+line-length = 100
+target-version = "py311"
+
+[lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # Pyflakes
+    "I",    # isort (import sorting)
+    "C90",  # McCabe complexity
+    "N",    # pep8-naming
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "A",    # flake8-builtins
+    "COM",  # flake8-commas
+    "C4",   # flake8-comprehensions
+    "DTZ",  # flake8-datetimez
+    "T10",  # flake8-debugger
+    "ISC",  # flake8-implicit-str-concat
+    "PIE",  # flake8-pie
+    "PT",   # flake8-pytest-style
+    "RSE",  # flake8-raise
+    "RET",  # flake8-return
+    "SIM",  # flake8-simplify
+    "TID",  # flake8-tidy-imports
+    "ARG",  # flake8-unused-arguments
+    "PGH",  # pygrep-hooks
+    "PLC",  # Pylint convention
+    "PLE",  # Pylint error
+    "PLR",  # Pylint refactor
+    "PLW",  # Pylint warning
+    "RUF",  # Ruff-specific rules
+]
+ignore = [
+    "COM812", # Missing trailing comma (formatter handles this)
+    "ISC001", # Single line implicit string concat (conflicts with formatter)
+]
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.isort]
+combine-as-imports = true
+lines-after-imports = 2
