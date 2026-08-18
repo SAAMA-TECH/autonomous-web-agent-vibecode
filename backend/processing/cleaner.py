@@ -1,7 +1,6 @@
-"""Core processing pipeline for Stage 3: DOM cleaning, Markdown conversion, and entity extraction."""
+"""Core processing pipeline for Stage 3: DOM cleaning, Markdown conversion, entity extraction."""
 
 import logging
-from typing import List, Optional
 
 from backend.processing.dom_cleaner import DOMCleaner
 from backend.processing.entity_extractor import EntityExtractor
@@ -18,9 +17,9 @@ class PageProcessor:
 
     def __init__(
         self,
-        dom_cleaner: Optional[DOMCleaner] = None,
-        markdown_converter: Optional[MarkdownConverter] = None,
-        entity_extractor: Optional[EntityExtractor] = None,
+        dom_cleaner: DOMCleaner | None = None,
+        markdown_converter: MarkdownConverter | None = None,
+        entity_extractor: EntityExtractor | None = None,
     ) -> None:
         """Initializes the PageProcessor pipeline.
 
@@ -39,7 +38,7 @@ class PageProcessor:
         raw_html: str,
         step_id: int,
         domain: str,
-        extraction_keys: Optional[List[str]] = None,
+        extraction_keys: list[str] | None = None,
     ) -> ProcessedPage:
         """Runs the complete DOM sanitization, Markdown rendering, and entity extraction pipeline.
 
@@ -83,7 +82,7 @@ class PageProcessor:
             )
 
             logger.info(
-                "Completed processing for step %d. Extracted %d entities. Markdown length: %d chars.",
+                "Completed processing for step %d. Extracted %d entities. Markdown length: %d chars.",  # noqa: E501
                 step_id,
                 len(entities),
                 len(cleaned_markdown),
@@ -91,7 +90,9 @@ class PageProcessor:
             return processed_page
 
         except Exception as e:
-            logger.error("Processing pipeline failure for step %d: %s", step_id, str(e), exc_info=True)
+            logger.error(
+                "Processing pipeline failure for step %d: %s", step_id, str(e), exc_info=True
+            )
             raise ProcessingError(f"Failed to process page for step {step_id}: {e}") from e
 
 
@@ -103,7 +104,7 @@ def process_raw_html(
     raw_html: str,
     step_id: int,
     domain: str,
-    extraction_keys: Optional[List[str]] = None,
+    extraction_keys: list[str] | None = None,
 ) -> ProcessedPage:
     """Convenience function executed by the Orchestrator (Member A) to process browser results.
 

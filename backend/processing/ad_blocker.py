@@ -2,7 +2,8 @@
 
 import logging
 import re
-from typing import List, Pattern
+from re import Pattern
+from typing import ClassVar
 
 
 logger = logging.getLogger(__name__)
@@ -12,7 +13,7 @@ class AdBlocker:
     """Detects and strips advertisements, tracking elements, cookie consent modals, and overlays."""
 
     # Common ad-related class and ID keywords
-    AD_IDENTIFIER_PATTERNS: List[Pattern[str]] = [
+    AD_IDENTIFIER_PATTERNS: ClassVar[list[Pattern[str]]] = [
         re.compile(r"\b(ad|ads|advert|advertisement|advertising|advertorial)\b", re.IGNORECASE),
         re.compile(r"[-_](ad|ads|banner|sponsor|sponsored)[-_]", re.IGNORECASE),
         re.compile(r"(google[-_]?ads|adsense|adsbygoogle|dfp[-_]?tag)", re.IGNORECASE),
@@ -24,7 +25,7 @@ class AdBlocker:
     ]
 
     # Tag names commonly dedicated to ads/tracking
-    AD_TAG_NAMES: List[str] = [
+    AD_TAG_NAMES: ClassVar[list[str]] = [
         "ins",
         "amp-ad",
         "amp-embed",
@@ -46,10 +47,7 @@ class AdBlocker:
         if not identifier_str:
             return False
 
-        for pattern in self.AD_IDENTIFIER_PATTERNS:
-            if pattern.search(identifier_str):
-                return True
-        return False
+        return any(pattern.search(identifier_str) for pattern in self.AD_IDENTIFIER_PATTERNS)
 
     def strip_ad_tags(self, html_content: str) -> str:
         """Strips dedicated advertising tag elements from raw HTML markup.
@@ -75,7 +73,9 @@ class AdBlocker:
 
         # 2. Remove script / iframe ad widgets directly matched by source URLs
         ad_src_pattern = re.compile(
-            r"<(?:iframe|script)\b[^>]*(?:googleads|doubleclick|criteo|outbrain|taboola|amazon-adsystem)[^>]*>.*?</(?:iframe|script)>",
+            r"<(?:iframe|script)\b[^>]*"
+            r"(?:googleads|doubleclick|criteo|outbrain|taboola|amazon-adsystem)"
+            r"[^>]*>.*?</(?:iframe|script)>",
             re.IGNORECASE | re.DOTALL,
         )
         cleaned = ad_src_pattern.sub("", cleaned)

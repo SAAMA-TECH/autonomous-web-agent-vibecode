@@ -2,7 +2,7 @@
 
 import logging
 import re
-from typing import List
+from typing import ClassVar
 
 from backend.processing.ad_blocker import AdBlocker
 from backend.processing.exceptions import DOMCleaningError
@@ -15,7 +15,7 @@ class DOMCleaner:
     """Sanitizes raw HTML DOM trees by removing scripts, styles, metadata, and boilerplate."""
 
     # Tags to strip entirely including their inner contents
-    STRIP_WITH_CONTENT_TAGS: List[str] = [
+    STRIP_WITH_CONTENT_TAGS: ClassVar[list[str]] = [
         "script",
         "style",
         "noscript",
@@ -48,9 +48,13 @@ class DOMCleaner:
     COMMENT_PATTERN = re.compile(r"<!--.*?-->", re.DOTALL)
 
     # Regex for removing inline event handlers and excessive attributes
-    EVENT_HANDLER_PATTERN = re.compile(r"\s+on[a-zA-Z]+\s*=\s*(?:'[^']*'|\"[^\"]*\"|[^\s>]+)", re.IGNORECASE)
+    EVENT_HANDLER_PATTERN = re.compile(
+        r"\s+on[a-zA-Z]+\s*=\s*(?:'[^']*'|\"[^\"]*\"|[^\s>]+)", re.IGNORECASE
+    )
     STYLE_ATTR_PATTERN = re.compile(r"\s+style\s*=\s*(?:'[^']*'|\"[^\"]*\"|[^\s>]+)", re.IGNORECASE)
-    DATA_ATTR_PATTERN = re.compile(r"\s+data-[a-zA-Z0-9_-]+\s*=\s*(?:'[^']*'|\"[^\"]*\"|[^\s>]+)", re.IGNORECASE)
+    DATA_ATTR_PATTERN = re.compile(
+        r"\s+data-[a-zA-Z0-9_-]+\s*=\s*(?:'[^']*'|\"[^\"]*\"|[^\s>]+)", re.IGNORECASE
+    )
 
     def __init__(self, ad_blocker: AdBlocker | None = None) -> None:
         """Initializes the DOMCleaner.

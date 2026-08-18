@@ -1,9 +1,9 @@
 """HTML to clean Markdown conversion module with MarkItDown adapter and fallback."""
 
 import html
+import io
 import logging
 import re
-from typing import List, Optional
 
 from backend.processing.exceptions import MarkdownConversionError
 
@@ -29,7 +29,7 @@ class MarkdownConverter:
             use_markitdown: If True, attempts to use markitdown library if available.
         """
         self.use_markitdown = use_markitdown and _HAS_MARKITDOWN
-        self._markitdown_instance: Optional[object] = None
+        self._markitdown_instance: object | None = None
         if self.use_markitdown:
             try:
                 self._markitdown_instance = MarkItDown()
@@ -59,12 +59,8 @@ class MarkdownConverter:
         if self.use_markitdown and self._markitdown_instance is not None:
             try:
                 # MarkItDown supports converting strings or stream-like content
-                import io
-
                 stream = io.BytesIO(html_content.encode("utf-8"))
-                result = getattr(self._markitdown_instance, "convert_stream")(
-                    stream, file_extension=".html"
-                )
+                result = self._markitdown_instance.convert_stream(stream, file_extension=".html")
                 if hasattr(result, "text_content") and result.text_content:
                     logger.debug("Successfully converted HTML via MarkItDown.")
                     return self._post_process_markdown(result.text_content)
@@ -114,7 +110,9 @@ class MarkdownConverter:
         text = self._convert_lists(text)
 
         # 5. Convert Blockquotes
-        blockquote_pattern = re.compile(r"<blockquote\b[^>]*>(.*?)</blockquote>", re.IGNORECASE | re.DOTALL)
+        blockquote_pattern = re.compile(
+            r"<blockquote\b[^>]*>(.*?)</blockquote>", re.IGNORECASE | re.DOTALL
+        )
         text = blockquote_pattern.sub(
             lambda m: f"\n\n> {self._strip_tags(m.group(1)).strip()}\n\n",
             text,
@@ -151,7 +149,9 @@ class MarkdownConverter:
         )
 
         # 8. Convert Links (<a href="...">text</a>)
-        link_pattern = re.compile(r"<a\b[^>]*href=['\"]([^'\"]+)['\"][^>]*>(.*?)</a>", re.IGNORECASE | re.DOTALL)
+        link_pattern = re.compile(
+            r"<a\b[^>]*href=['\"]([^'\"]+)['\"][^>]*>(.*?)</a>", re.IGNORECASE | re.DOTALL
+        )
         text = link_pattern.sub(
             lambda m: (
                 f"[{self._strip_tags(m.group(2)).strip()}]({m.group(1).strip()})"
@@ -163,7 +163,12 @@ class MarkdownConverter:
 
         # 9. Convert Paragraphs and Line Breaks
         text = re.sub(r"<br\s*/?>", "\n", text, flags=re.IGNORECASE)
-        text = re.sub(r"<p\b[^>]*>(.*?)</p>", lambda m: f"\n\n{m.group(1).strip()}\n\n", text, flags=re.IGNORECASE | re.DOTALL)
+        text = re.sub(
+            r"<p\b[^>]*>(.*?)</p>",
+            lambda m: f"\n\n{m.group(1).strip()}\n\n",
+            text,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
         text = re.sub(r"<hr\s*/?>", "\n\n---\n\n", text, flags=re.IGNORECASE)
 
         # 10. Strip remaining HTML tags
@@ -185,9 +190,11 @@ class MarkdownConverter:
         def replace_table(match: re.Match[str]) -> str:
             table_content = match.group(1)
             row_pattern = re.compile(r"<tr\b[^>]*>(.*?)</tr>", re.IGNORECASE | re.DOTALL)
-            cell_pattern = re.compile(r"<(?:th|td)\b[^>]*>(.*?)</(?:th|td)>", re.IGNORECASE | re.DOTALL)
+            cell_pattern = re.compile(
+                r"<(?:th|td)\b[^>]*>(.*?)</(?:th|td)>", re.IGNORECASE | re.DOTALL
+            )
 
-            rows: List[List[str]] = []
+            rows: list[list[str]] = []
             for row_match in row_pattern.finditer(table_content):
                 cells = [
                     self._strip_tags(c.group(1)).replace("\n", " ").strip()
@@ -208,7 +215,7 @@ class MarkdownConverter:
             separator = ["---"] * max_cols
             body = padded_rows[1:]
 
-            md_lines: List[str] = [
+            md_lines: list[str] = [
                 f"| {' | '.join(header)} |",
                 f"| {' | '.join(separator)} |",
             ]
@@ -233,7 +240,7 @@ class MarkdownConverter:
 
         def replace_ul(match: re.Match[str]) -> str:
             li_pattern = re.compile(r"<li\b[^>]*>(.*?)</li>", re.IGNORECASE | re.DOTALL)
-            items: List[str] = []
+            items: list[str] = []
             for li in li_pattern.finditer(match.group(1)):
                 item_text = self._strip_tags(li.group(1)).strip()
                 if item_text:
@@ -247,7 +254,7 @@ class MarkdownConverter:
 
         def replace_ol(match: re.Match[str]) -> str:
             li_pattern = re.compile(r"<li\b[^>]*>(.*?)</li>", re.IGNORECASE | re.DOTALL)
-            items: List[str] = []
+            items: list[str] = []
             for idx, li in enumerate(li_pattern.finditer(match.group(1)), start=1):
                 item_text = self._strip_tags(li.group(1)).strip()
                 if item_text:
@@ -280,5 +287,4 @@ class MarkdownConverter:
         text = re.sub(r"\n\s*\n\s*\n+", "\n\n", markdown_text)
         # Collapse spaces within lines
         lines = [re.sub(r"[ \t]+", " ", line).strip() for line in text.split("\n")]
-        cleaned = "\n".join(lines).strip()
-        return cleaned
+        return "\n".join(lines).strip()

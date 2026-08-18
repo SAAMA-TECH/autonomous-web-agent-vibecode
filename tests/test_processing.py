@@ -1,9 +1,7 @@
 """Comprehensive unit and integration tests for Member C (Processing & Verification Specialist)."""
 
-import pytest
-
 from backend.processing.ad_blocker import AdBlocker
-from backend.processing.cleaner import PageProcessor, process_raw_html
+from backend.processing.cleaner import process_raw_html
 from backend.processing.dom_cleaner import DOMCleaner
 from backend.processing.entity_extractor import EntityExtractor
 from backend.processing.exceptions import (
@@ -14,7 +12,7 @@ from backend.processing.exceptions import (
     VerificationError,
 )
 from backend.processing.markdown_converter import MarkdownConverter
-from backend.processing.verifier import VerificationEngine, verify_cross_source
+from backend.processing.verifier import verify_cross_source
 from shared.schemas import FinalReport, ProcessedPage
 
 
@@ -200,8 +198,9 @@ def test_verification_engine_consensus() -> None:
     assert report.goal_id == "goal_test_123"
     assert report.confidence_score == 1.0
     assert len(report.contradictions) == 0
-    assert len(report.comparison_table) == 2
-    assert len(report.sources) == 2
+    expected_page_count = 2
+    assert len(report.comparison_table) == expected_page_count
+    assert len(report.sources) == expected_page_count
     assert "amazon.com" in report.sources[0].domain
     assert "bestbuy.com" in report.sources[1].domain
 

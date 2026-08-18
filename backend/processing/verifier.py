@@ -2,7 +2,7 @@
 
 import logging
 import re
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any
 
 from backend.processing.exceptions import VerificationError
 from shared.schemas import FinalReport, ProcessedPage, SourceCitation
@@ -18,7 +18,7 @@ class VerificationEngine:
         """Initializes the VerificationEngine."""
         logger.debug("VerificationEngine initialized.")
 
-    def verify(self, pages: List[ProcessedPage], goal_id: str) -> FinalReport:
+    def verify(self, pages: list[ProcessedPage], goal_id: str) -> FinalReport:
         """Cross-verifies extracted entities across multiple sources and compiles a FinalReport.
 
         Args:
@@ -51,13 +51,13 @@ class VerificationEngine:
                 )
 
             # 1. Build comparison table rows and collect citations
-            comparison_table: List[Dict[str, Any]] = []
-            citations: List[SourceCitation] = []
-            domain_entities: Dict[str, Dict[str, Any]] = {}
+            comparison_table: list[dict[str, Any]] = []
+            citations: list[SourceCitation] = []
+            domain_entities: dict[str, dict[str, Any]] = {}
 
             for page in pages:
                 domain = page.source_domain or "unknown.com"
-                row: Dict[str, Any] = {
+                row: dict[str, Any] = {
                     "source": domain,
                     "step_id": page.step_id,
                     **page.entities,
@@ -74,9 +74,7 @@ class VerificationEngine:
                 )
 
             # 2. Detect contradictions and calculate attribute consensus
-            contradictions, confidence_score, consensus_facts = self._evaluate_consensus(
-                pages
-            )
+            contradictions, confidence_score, consensus_facts = self._evaluate_consensus(pages)
 
             # 3. Synthesize human-readable executive summary
             summary = self._generate_summary(
@@ -108,8 +106,8 @@ class VerificationEngine:
             raise VerificationError(f"Cross-source verification failed: {e}") from e
 
     def _evaluate_consensus(
-        self, pages: List[ProcessedPage]
-    ) -> Tuple[List[str], float, Dict[str, Any]]:
+        self, pages: list[ProcessedPage]
+    ) -> tuple[list[str], float, dict[str, Any]]:
         """Evaluates agreement on extracted attributes across all processed pages.
 
         Args:
@@ -118,20 +116,36 @@ class VerificationEngine:
         Returns:
             A tuple of (contradictions_list, overall_confidence_score, consensus_facts_dict).
         """
-        contradictions: List[str] = []
-        attribute_values: Dict[str, Dict[str, List[str]]] = {}  # attr -> {norm_val -> [domains]}
-
         total_pages = len(pages)
         if total_pages <= 1:
             # Single source has no cross-verification counterpart
             single_entities = pages[0].entities if pages else {}
-            return (
-                [],
-                0.85 if single_entities else 0.5,
-                single_entities,
-            )
+            return ([], 0.85 if single_entities else 0.5, single_entities)
 
-        # Collect and normalize all attributes across pages
+        attribute_values = self._collect_attribute_values(pages)
+        contradictions, attribute_scores, consensus_facts = self._analyze_attributes(
+            attribute_values
+        )
+
+        if not attribute_scores:
+            return (["No structured attributes found across consulted sources."], 0.5, {})
+
+        overall_confidence = round(sum(attribute_scores) / len(attribute_scores), 2)
+        overall_confidence = max(0.0, min(1.0, overall_confidence))
+        return contradictions, overall_confidence, consensus_facts
+
+    def _collect_attribute_values(
+        self, pages: list[ProcessedPage]
+    ) -> dict[str, dict[str, list[str]]]:
+        """Collects and normalizes attribute values grouped by domain across all pages.
+
+        Args:
+            pages: List of ProcessedPage objects.
+
+        Returns:
+            Mapping of attribute -> normalized_value -> [domains].
+        """
+        attribute_values: dict[str, dict[str, list[str]]] = {}
         for page in pages:
             domain = page.source_domain
             for attr, val in page.entities.items():
@@ -140,55 +154,47 @@ class VerificationEngine:
                 str_val = str(val).strip()
                 if not str_val:
                     continue
-
                 norm_val = self._normalize_value(attr, str_val)
                 if attr not in attribute_values:
                     attribute_values[attr] = {}
                 if norm_val not in attribute_values[attr]:
                     attribute_values[attr][norm_val] = []
                 attribute_values[attr][norm_val].append(domain)
+        return attribute_values
 
-        consensus_facts: Dict[str, Any] = {}
-        attribute_scores: List[float] = []
+    def _analyze_attributes(
+        self, attribute_values: dict[str, dict[str, list[str]]]
+    ) -> tuple[list[str], list[float], dict[str, Any]]:
+        """Analyzes attribute value maps to compute scores and detect contradictions.
 
-        # Analyze each attribute for agreements and contradictions
+        Args:
+            attribute_values: Mapping of attribute -> normalized_value -> [domains].
+
+        Returns:
+            Tuple of (contradictions, per-attribute confidence scores, consensus facts).
+        """
+        contradictions: list[str] = []
+        attribute_scores: list[float] = []
+        consensus_facts: dict[str, Any] = {}
+
         for attr, val_map in attribute_values.items():
-            total_reporting_sources = sum(len(d_list) for d_list in val_map.values())
-            if total_reporting_sources == 0:
+            total_sources = sum(len(d_list) for d_list in val_map.values())
+            if total_sources == 0:
                 continue
 
-            # Find the most agreed-upon value
-            sorted_vals = sorted(
-                val_map.items(), key=lambda item: len(item[1]), reverse=True
-            )
+            sorted_vals = sorted(val_map.items(), key=lambda item: len(item[1]), reverse=True)
             top_val, top_domains = sorted_vals[0]
-            agreeing_count = len(top_domains)
-
-            # Calculate confidence for this attribute: agreeing_sources / total_sources
-            attr_confidence = agreeing_count / total_reporting_sources
+            attr_confidence = len(top_domains) / total_sources
             attribute_scores.append(attr_confidence)
             consensus_facts[attr] = top_val
 
-            # If there are competing values, record contradiction
             if len(val_map) > 1:
                 conflict_details = [
-                    f"{', '.join(domains)} asserts '{val}'"
-                    for val, domains in val_map.items()
+                    f"{', '.join(domains)} asserts '{val}'" for val, domains in val_map.items()
                 ]
-                contradictions.append(
-                    f"Discrepancy for '{attr}': {'; '.join(conflict_details)}."
-                )
+                contradictions.append(f"Discrepancy for '{attr}': {'; '.join(conflict_details)}.")
 
-        if not attribute_scores:
-            # No attributes extracted
-            return (["No structured attributes found across consulted sources."], 0.5, {})
-
-        # Compute overall confidence score
-        overall_confidence = round(sum(attribute_scores) / len(attribute_scores), 2)
-        # Bound score within [0.0, 1.0]
-        overall_confidence = max(0.0, min(1.0, overall_confidence))
-
-        return contradictions, overall_confidence, consensus_facts
+        return contradictions, attribute_scores, consensus_facts
 
     def _normalize_value(self, attribute_name: str, value_str: str) -> str:
         """Normalizes attribute strings for reliable comparison.
@@ -222,16 +228,20 @@ class VerificationEngine:
                 return "Out of Stock"
 
         # Model number / SKU normalization
-        if "model" in attribute_name.lower() or "sku" in attribute_name.lower() or "asin" in attribute_name.lower():
+        if (
+            "model" in attribute_name.lower()
+            or "sku" in attribute_name.lower()
+            or "asin" in attribute_name.lower()
+        ):
             return val.upper()
 
         return val
 
     def _generate_summary(
         self,
-        pages: List[ProcessedPage],
-        consensus_facts: Dict[str, Any],
-        contradictions: List[str],
+        pages: list[ProcessedPage],
+        consensus_facts: dict[str, Any],
+        contradictions: list[str],
         confidence_score: float,
     ) -> str:
         """Synthesizes a clear natural language executive summary.
@@ -249,12 +259,17 @@ class VerificationEngine:
         unique_domains = list(dict.fromkeys(domains))
         domain_str = ", ".join(unique_domains)
 
-        summary_parts: List[str] = [
-            f"Autonomous multi-source extraction completed across {len(unique_domains)} domain(s): {domain_str}."
+        summary_parts: list[str] = [
+            (
+                f"Autonomous multi-source extraction completed across "
+                f"{len(unique_domains)} domain(s): {domain_str}."
+            )
         ]
 
         if consensus_facts:
-            facts_str = ", ".join(f"{k.replace('_', ' ').capitalize()}: {v}" for k, v in consensus_facts.items())
+            facts_str = ", ".join(
+                f"{k.replace('_', ' ').capitalize()}: {v}" for k, v in consensus_facts.items()
+            )
             summary_parts.append(f"Consensus findings: {facts_str}.")
 
         if contradictions:
@@ -262,7 +277,9 @@ class VerificationEngine:
                 f"Note: {len(contradictions)} inconsistency/discrepancy detected across sources."
             )
         else:
-            summary_parts.append("All cross-referenced data points verified consistently across sources.")
+            summary_parts.append(
+                "All cross-referenced data points verified consistently across sources."
+            )
 
         summary_parts.append(f"Overall confidence score: {int(confidence_score * 100)}%.")
         return " ".join(summary_parts)
@@ -272,8 +289,8 @@ class VerificationEngine:
 _DEFAULT_VERIFIER = VerificationEngine()
 
 
-def verify_cross_source(pages: List[ProcessedPage], goal_id: str) -> FinalReport:
-    """Convenience function executed by the Orchestrator (Member A) to verify facts and output FinalReport.
+def verify_cross_source(pages: list[ProcessedPage], goal_id: str) -> FinalReport:
+    """Convenience function for the Orchestrator (Member A) to verify facts and output FinalReport.
 
     Args:
         pages: List of ProcessedPage objects collected during browser steps.
